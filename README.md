@@ -1,52 +1,128 @@
-# HyGrow AI
+<p align="center">
+  <img src="docs/media/hygrow-ai-banner.jpg" width="100%" alt="Illustration of three leaves on a glass tray, including one with brown spots">
+</p>
 
-Fifteen-class bell pepper, potato, and tomato leaf classifier. `hydro-disease/app.py` exposes a Gradio `/predict` endpoint that accepts one image and returns class probabilities. The HyGrow software backend calls a deployed Hugging Face Space through `HF_SPACE`.
+<h1 align="center">HyGrow AI</h1>
 
-## Dataset provenance and setup
+<p align="center"><strong>Classify bell pepper, potato, and tomato leaves from a photo.</strong></p>
 
-The [PlantVillage authors' repository](https://github.com/spMohanty/PlantVillage-Dataset) recommends its [Hugging Face `mohanty/PlantVillage` dataset](https://huggingface.co/datasets/mohanty/PlantVillage). This project uses its `color` configuration at revision `9e97599868962bd0079b8db4b7f1efa9185fa1e7` (listed license: CC BY-SA 3.0). Cite Mohanty, Hughes, and Salathé, *Using Deep Learning for Image-Based Plant Disease Detection*, Frontiers in Plant Science (2016), DOI: 10.3389/fpls.2016.01419, when using the data or reporting results.
+<p align="center">
+  <a href="https://docs.pytorch.org/vision/stable/models/mobilenetv3.html"><img src="https://img.shields.io/badge/Model-MobileNetV3%20Large-0E4F3B" alt="MobileNetV3 Large model"></a>
+  <a href="https://onnxruntime.ai/docs/"><img src="https://img.shields.io/badge/Runtime-ONNX%20Runtime-292929" alt="ONNX Runtime"></a>
+  <a href="https://huggingface.co/datasets/mohanty/PlantVillage/tree/9e97599868962bd0079b8db4b7f1efa9185fa1e7"><img src="https://img.shields.io/badge/Dataset-PlantVillage-0E4F3B" alt="Pinned PlantVillage dataset"></a>
+</p>
 
-The source's predefined test partition groups images by physical leaf. `prepare_data.py` keeps that test partition and derives validation from training by a seeded leaf-ID hash, so images from one leaf cannot cross partitions. It selects the 15 classes used by the existing HyGrow model and maps source labels to `class_names.json` in the same order. It saves a source/seed/count manifest. The generated data and historical duplicate image trees are ignored by Git; they are no longer needed in a clone.
+<p align="center">
+  <a href="https://huggingface.co/spaces/sam120904/hydro-disease-detector">Hugging Face Space</a> ·
+  <a href="#quick-start">Run locally</a> ·
+  <a href="#train-and-evaluate">Train and evaluate</a> ·
+  <a href="https://github.com/Vaibhavsh0120/HyGrow">HyGrow project</a>
+</p>
 
-From `HyGrow_AI/hydro-disease`:
+HyGrow AI provides one leaf-image classifier with 15 supported labels. Bell pepper has two labels, potato has three, and tomato has ten. Each crop has a healthy class. [Exact model labels](hydro-disease/class_names.json)
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-train.txt
-.\.venv\Scripts\python.exe prepare_data.py
+| Feature | What it does |
+| --- | --- |
+| **Predict** | Accepts one leaf photo, runs the bundled ONNX model on CPU, and displays up to five labels with scores in Gradio. |
+| **Train** | Prepares PlantVillage splits by physical leaf and fine-tunes a MobileNetV3 Large classifier. |
+| **Evaluate** | Reports accuracy, macro F1, per-class precision, recall, F1, and support on a chosen split. |
+| **Export** | Converts a PyTorch checkpoint to ONNX for local use or a Gradio Space. |
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph Training["Training and evaluation"]
+        direction TB
+        Dataset["Pinned PlantVillage color data"] --> Prepare["Split by leaf ID"]
+        Prepare -->|"Train and validation"| Fit["Fine-tune MobileNetV3 Large"]
+        Fit --> Checkpoint["Best validation checkpoint"]
+        Prepare -->|"Held-out test"| Evaluate["Evaluation report"]
+        Checkpoint --> Evaluate
+    end
+    subgraph Inference["Image inference"]
+        direction TB
+        Photo["Leaf photo"] --> Preprocess["Resize and normalize"]
+        Preprocess --> Runtime["ONNX Runtime on CPU"]
+        Runtime --> Gradio["Gradio scores and /predict"]
+    end
+    Training --> Export["Export checkpoint to ONNX"] --> Inference
 ```
 
-On macOS/Linux, use `.venv/bin/python`. The download needs internet and several GB of free disk space. To use another location, pass `--output PATH` to `prepare_data.py` and the matching `--data-dir PATH` to `train.py`, `--dataset-root PATH` to `evaluate.py`. Setup refuses to overwrite a nonempty destination. Cached Hugging Face downloads can be reused.
+## Quick start
 
-In a notebook such as Colab, this single cell runs setup through export after cloning the parent repository. Adjust the first path if the clone is elsewhere, and use a GPU runtime if available:
-
-```python
-%cd /content/HyGrow/HyGrow_AI/hydro-disease
-%pip install -r requirements-train.txt
-!python prepare_data.py && python train.py && python evaluate.py --split test && python export.py
-```
-
-The cell can take substantial time and disk space. `prepare_data.py` refuses to overwrite an existing populated output directory; for a repeat run, keep the prepared data and run the later commands separately.
-
-## Train, evaluate, export
+Run the bundled model on Windows with Git and Python 3.12. If you already have the HyGrow workspace, start inside `HyGrow_AI/hydro-disease` and skip the clone.
 
 ```powershell
-.\.venv\Scripts\python.exe train.py
-.\.venv\Scripts\python.exe evaluate.py --split test
-.\.venv\Scripts\python.exe export.py
-```
-
-`train.py` fine-tunes MobileNetV3 Large and writes the best validation checkpoint to `models/checkpoints/mobilenetv3_best.pth`. `evaluate.py` writes per-class precision, recall, F1, support, overall accuracy, and macro F1 to `models/checkpoints/eval_test.json`; metrics are percentages. `confusion_matrix.py` renders an optional plot. `export.py` writes `disease_detector.onnx` and may create a `.data` sidecar; deploy both together. Training dependencies include PyTorch and may require a platform-specific CPU/CUDA installation. Seeds and dataset revision are fixed, but GPU kernels and package versions can still vary. No full retraining or new benchmark is claimed here.
-
-The previously tracked checkpoint, ONNX files, and `eval_test.json` predate this new leaf-grouped setup. In particular, the old reported test accuracy should not be treated as a result from the new partition. Retrain and evaluate before quoting new metrics. PlantVillage images were collected under controlled conditions; performance on hydroponic, in-field, or ESP32 camera images needs separate validation.
-
-## Run or deploy inference
-
-```powershell
+git clone https://github.com/sam120904/HyGrow_AI.git
+Set-Location HyGrow_AI/hydro-disease
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe app.py
 ```
 
-`app.py` resolves `class_names.json` and the ONNX model relative to itself, so it works from any current directory. Set `HYGROW_MODEL_PATH` to override the model path. The output is a Gradio `Label` with the original 15 label strings and probability scores; its named API endpoint is `/predict`.
+Open the local URL printed in the terminal and upload a photo. The app loads its model and labels from the script directory. Keep `disease_detector.onnx.data` beside `disease_detector.onnx`. Set `HYGROW_MODEL_PATH` to the absolute path of another compatible export to try it locally.
 
-For a Hugging Face Gradio Space, place `app.py`, `class_names.json`, `requirements.txt`, `disease_detector.onnx`, and any `disease_detector.onnx.data` sidecar in the Space root. Set the HyGrow backend's `HF_SPACE` environment variable to that Space's `owner/name` identifier. Deploying a newly trained checkpoint requires running `export.py` and updating the model files in the Space. The local app does not automatically update a hosted Space.
+On macOS or Linux, create the environment with `python3.12 -m venv .venv`, then use `.venv/bin/python` for the remaining Python commands.
+
+## Train and evaluate
+
+From `hydro-disease`, use the virtual environment above. The first run downloads PlantVillage and pretrained weights. Allow several GB of disk space. A compatible CUDA setup can speed up training.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-train.txt onnxscript
+.\.venv\Scripts\python.exe prepare_data.py
+.\.venv\Scripts\python.exe -X utf8 train.py --checkpoint data/retrained/mobilenetv3_best.pth
+.\.venv\Scripts\python.exe -X utf8 evaluate.py --split test --checkpoint data/retrained/mobilenetv3_best.pth
+.\.venv\Scripts\python.exe -X utf8 export.py --checkpoint data/retrained/mobilenetv3_best.pth --output data/retrained/disease_detector.onnx
+```
+
+| Output | Where to find it |
+| --- | --- |
+| Prepared data and manifest | `data/plantvillage-hf/` contains the splits and `manifest.json` with the source revision, seed, validation fraction, class order, and image counts. |
+| New training checkpoint | `data/retrained/mobilenetv3_best.pth` stores the weights with the highest validation accuracy. |
+| Test metrics | `models/checkpoints/eval_test.json` records overall and per-class metrics. Scores are percentages and support is an image count. |
+| Inference export | `data/retrained/disease_detector.onnx` and any `.onnx.data` sidecar it creates. |
+
+The examples put the new weights and export under the Git-ignored `data/` directory. `prepare_data.py` requires an empty destination. Reuse a prepared dataset for subsequent runs, or pass `--output PATH` and use the same path with `train.py --data-dir PATH` and `evaluate.py --dataset-root PATH`. Package versions and GPU kernels can affect training results even with a fixed seed. The current PyTorch ONNX exporter also uses `onnxscript`. [PyTorch ONNX exporter](https://docs.pytorch.org/docs/stable/onnx.html)
+
+<details>
+<summary>Run training in Colab</summary>
+
+Clone the standalone AI repository into `/content/HyGrow_AI` or adjust the path to your checkout. Use a GPU runtime when available.
+
+```python
+%cd /content/HyGrow_AI/hydro-disease
+%pip install -r requirements-train.txt onnxscript
+!python prepare_data.py && python train.py --checkpoint data/retrained/mobilenetv3_best.pth && python evaluate.py --split test --checkpoint data/retrained/mobilenetv3_best.pth && python export.py --checkpoint data/retrained/mobilenetv3_best.pth --output data/retrained/disease_detector.onnx
+```
+
+</details>
+
+## Dataset and model scope
+
+Data preparation selects the 15 HyGrow classes from the `color` configuration of `mohanty/PlantVillage` at revision `9e97599868962bd0079b8db4b7f1efa9185fa1e7`. The dataset card lists CC BY-SA 3.0. [Authors’ dataset repository](https://github.com/spMohanty/PlantVillage-Dataset) · [Pinned Hugging Face dataset](https://huggingface.co/datasets/mohanty/PlantVillage/tree/9e97599868962bd0079b8db4b7f1efa9185fa1e7)
+
+The preparation script keeps the source test partition. It assigns 15% of the leaf ID hash range from the source training partition to validation by default, then checks that each physical leaf stays in one partition. It writes the selected source classes in the model’s label order.
+
+Cite Mohanty, Hughes, and Salathé, *Using Deep Learning for Image-Based Plant Disease Detection*, Frontiers in Plant Science (2016), when using the dataset or reporting results. [DOI 10.3389/fpls.2016.01419](https://doi.org/10.3389/fpls.2016.01419)
+
+The bundled weights, ONNX model, and historical confusion matrix predate this leaf-grouped pipeline. Retrain and evaluate before reporting results from the current split. PlantVillage images were collected under controlled conditions. Accuracy on greenhouse, field, or onboard camera photos needs separate validation. Treat the model’s scores as suggestions for one of its supported labels.
+
+## Deploy inference
+
+Create a Gradio Space with `sdk: gradio` and `app_file: app.py` in its README metadata. Copy `app.py`, `class_names.json`, `requirements.txt`, `disease_detector.onnx`, and its `.onnx.data` sidecar when present into the Space root. To serve a newly trained model, upload the new export and its matching sidecar. [Hugging Face Space configuration](https://huggingface.co/docs/hub/spaces-config-reference)
+
+The named Gradio API endpoint is `/predict`. It accepts one image in the `image` input. The HyGrow backend uses `HF_SPACE` in `owner/name` format to select the Space it calls.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| [`app.py`](hydro-disease/app.py) and [`class_names.json`](hydro-disease/class_names.json) | Inference and ordered output labels |
+| [`prepare_data.py`](hydro-disease/prepare_data.py) and [`dataset.py`](hydro-disease/dataset.py) | Data preparation and image transforms |
+| [`train.py`](hydro-disease/train.py) and [`evaluate.py`](hydro-disease/evaluate.py) | Transfer learning and split metrics |
+| [`export.py`](hydro-disease/export.py) | Checkpoint export to ONNX |
+| [`confusion_matrix.py`](hydro-disease/confusion_matrix.py) | Optional PNG plot for the default test split and checkpoint |
+
+If HyGrow AI helps with your project, [star the AI repository](https://github.com/sam120904/HyGrow_AI).
