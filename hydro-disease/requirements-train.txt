@@ -5,4 +5,5 @@ albumentations
 tqdm
 matplotlib
 onnx
+onnxscript
 datasets

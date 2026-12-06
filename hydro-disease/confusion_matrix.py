@@ -1,4 +1,5 @@
 """Generate a visual confusion matrix from the test set."""
+import argparse
 import json
 import torch  # pyrefly: ignore[missing-import]
 import torch.nn as nn  # pyrefly: ignore[missing-import]
@@ -11,24 +12,28 @@ from dataset import AlbumentationsDataset, VAL_TRANSFORM  # pyrefly: ignore[miss
 
 BASE_DIR = Path(__file__).resolve().parent
 CKPT_PATH = BASE_DIR / "models" / "checkpoints" / "mobilenetv3_best.pth"
-NUM_CLASSES = 15
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", type=Path, default=CKPT_PATH)
+    parser.add_argument("--data-dir", type=Path, default=BASE_DIR / "data" / "plantvillage-hf" / "test")
+    parser.add_argument("--output", type=Path, default=BASE_DIR / "data" / "reports" / "confusion_matrix.png")
+    args = parser.parse_args()
+
+    class_names = json.loads((BASE_DIR / "class_names.json").read_text(encoding="utf-8"))
+    test_ds = AlbumentationsDataset(args.data_dir, VAL_TRANSFORM)
+    if test_ds.classes != class_names:
+        raise ValueError("Dataset class order differs from class_names.json")
+
     # Load model
     model = models.mobilenet_v3_large(weights=None)
     in_features = model.classifier[3].in_features
-    model.classifier[3] = nn.Linear(in_features, NUM_CLASSES)
-    model.load_state_dict(torch.load(CKPT_PATH, map_location=DEVICE, weights_only=True))
+    model.classifier[3] = nn.Linear(in_features, len(class_names))
+    model.load_state_dict(torch.load(args.checkpoint, map_location=DEVICE, weights_only=True))
     model.to(DEVICE)
     model.eval()
 
-    # Load test data
-    test_ds = AlbumentationsDataset(str(BASE_DIR / "data" / "plantvillage-hf" / "test"), VAL_TRANSFORM)
-    class_names = test_ds.classes
-    expected_names = json.loads((BASE_DIR / "class_names.json").read_text(encoding="utf-8"))
-    if class_names != expected_names:
-        raise ValueError("Dataset class order differs from class_names.json")
     loader = DataLoader(test_ds, batch_size=32, shuffle=False, num_workers=4, pin_memory=True)
 
     # Collect predictions
@@ -76,8 +81,8 @@ if __name__ == "__main__":
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="Recall (%)")
     plt.tight_layout()
 
-    out_path = BASE_DIR / "models" / "confusion_matrix.png"
-    fig.savefig(out_path, dpi=150)
-    print(f"✅ Confusion matrix saved → {out_path}")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(args.output, dpi=150)
+    print(f"✅ Confusion matrix saved → {args.output}")
     plt.show()
 

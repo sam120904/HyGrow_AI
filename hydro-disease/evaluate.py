@@ -1,5 +1,5 @@
 """
-evaluate.py — Evaluate a trained checkpoint on the test split.
+evaluate.py — Evaluate a trained checkpoint on a selected split.
 
 Usage
 -----
@@ -22,7 +22,6 @@ from dataset import AlbumentationsDataset, VAL_TRANSFORM  # pyrefly: ignore[miss
 
 BASE_DIR = Path(__file__).resolve().parent
 CKPT_DIR = BASE_DIR / "models" / "checkpoints"
-NUM_CLASSES = 15
 
 
 # ──────────────────────────────────────────────
@@ -109,6 +108,7 @@ def print_confusion_matrix(y_true, y_pred, class_names):
 def main(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"\n🔧 Device : {device}")
+    class_names = json.loads((BASE_DIR / "class_names.json").read_text(encoding="utf-8"))
 
     # --- Load checkpoint ---
     ckpt_path = Path(args.checkpoint)
@@ -121,7 +121,7 @@ def main(args):
     # --- Build model ---
     model = models.mobilenet_v3_large(weights=None)
     in_features = model.classifier[3].in_features
-    model.classifier[3] = nn.Linear(in_features, NUM_CLASSES)
+    model.classifier[3] = nn.Linear(in_features, len(class_names))
     model.load_state_dict(state_dict)
     model.to(device)
     model.eval()
@@ -129,9 +129,7 @@ def main(args):
     # --- Data ---
     data_dir = args.data_dir if args.data_dir else str(args.dataset_root / args.split)
     test_ds = AlbumentationsDataset(data_dir, VAL_TRANSFORM)
-    class_names = test_ds.classes
-    expected_names = json.loads((BASE_DIR / "class_names.json").read_text(encoding="utf-8"))
-    if class_names != expected_names:
+    if test_ds.classes != class_names:
         raise ValueError("Dataset class order differs from class_names.json")
     loader = DataLoader(test_ds, batch_size=args.batch_size, shuffle=False,
                         num_workers=4, pin_memory=True)
@@ -177,7 +175,7 @@ if __name__ == "__main__":
     parser.add_argument("--split", type=str, default="test",
                         choices=["train", "val", "test", "custom"])
     parser.add_argument("--data-dir", type=str, default=None,
-                        help="Custom data directory (only with --split custom)")
+                        help="Override the data directory for the selected split. Required for --split custom.")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--dataset-root", type=Path,
                         default=BASE_DIR / "data" / "plantvillage-hf")
@@ -185,5 +183,7 @@ if __name__ == "__main__":
     parser.add_argument("--no-confusion-matrix", dest="confusion_matrix",
                         action="store_false")
     args = parser.parse_args()
+    if args.split == "custom" and not args.data_dir:
+        parser.error("--split custom requires --data-dir")
 
     main(args)

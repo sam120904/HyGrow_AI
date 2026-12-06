@@ -16,6 +16,7 @@
   <a href="https://huggingface.co/spaces/sam120904/hydro-disease-detector">Hugging Face Space</a> ·
   <a href="#quick-start">Run locally</a> ·
   <a href="#train-and-evaluate">Train and evaluate</a> ·
+  <a href="#documentation">Documentation</a> ·
   <a href="https://github.com/Vaibhavsh0120/HyGrow">HyGrow project</a>
 </p>
 
@@ -27,6 +28,17 @@ HyGrow AI provides one leaf-image classifier with 15 supported labels. Bell pepp
 | **Train** | Prepares PlantVillage splits by physical leaf and fine-tunes a MobileNetV3 Large classifier. |
 | **Evaluate** | Reports accuracy, macro F1, per-class precision, recall, F1, and support on a chosen split. |
 | **Export** | Converts a PyTorch checkpoint to ONNX for local use or a Gradio Space. |
+
+## Documentation
+
+| Topic | Start here |
+| --- | --- |
+| Model and data flow | [How it works](#how-it-works) |
+| Run the bundled model | [Quick start](#quick-start) |
+| Reproduce training, evaluation, and ONNX export | [Train and evaluate](#train-and-evaluate) · [Confusion matrix](#confusion-matrix) |
+| Supported labels and limits | [Dataset and model scope](#dataset-and-model-scope) · [Exact labels](hydro-disease/class_names.json) |
+| Serve the model and connect HyGrow | [Deploy inference](#deploy-inference) · [Backend model settings](https://github.com/Keys-3/HyGrow_Software/tree/main/Backend#plant-models) |
+| Find source files and historical artifacts | [Repository map](#repository-map) |
 
 ## How it works
 
@@ -70,7 +82,7 @@ On macOS or Linux, create the environment with `python3.12 -m venv .venv`, then 
 From `hydro-disease`, use the virtual environment above. The first run downloads PlantVillage and pretrained weights. Allow several GB of disk space. A compatible CUDA setup can speed up training.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-train.txt onnxscript
+.\.venv\Scripts\python.exe -m pip install -r requirements-train.txt
 .\.venv\Scripts\python.exe prepare_data.py
 .\.venv\Scripts\python.exe -X utf8 train.py --checkpoint data/retrained/mobilenetv3_best.pth
 .\.venv\Scripts\python.exe -X utf8 evaluate.py --split test --checkpoint data/retrained/mobilenetv3_best.pth
@@ -84,7 +96,7 @@ From `hydro-disease`, use the virtual environment above. The first run downloads
 | Test metrics | `models/checkpoints/eval_test.json` records overall and per-class metrics. Scores are percentages and support is an image count. |
 | Inference export | `data/retrained/disease_detector.onnx` and any `.onnx.data` sidecar it creates. |
 
-The examples put the new weights and export under the Git-ignored `data/` directory. `prepare_data.py` requires an empty destination. Reuse a prepared dataset for subsequent runs, or pass `--output PATH` and use the same path with `train.py --data-dir PATH` and `evaluate.py --dataset-root PATH`. Package versions and GPU kernels can affect training results even with a fixed seed. The current PyTorch ONNX exporter also uses `onnxscript`. [PyTorch ONNX exporter](https://docs.pytorch.org/docs/stable/onnx.html)
+The examples put the new weights and export under the Git-ignored `data/` directory. `prepare_data.py` requires an empty destination. Reuse a prepared dataset for subsequent runs, or pass `--output PATH` and use the same path with `train.py --data-dir PATH` and `evaluate.py --dataset-root PATH`. For a custom folder, use `evaluate.py --split custom --data-dir PATH`. Package versions and GPU kernels can affect training results even with a fixed seed. The training dependency list includes the ONNX exporter dependencies. [PyTorch ONNX exporter](https://docs.pytorch.org/docs/stable/onnx.html)
 
 <details>
 <summary>Run training in Colab</summary>
@@ -93,11 +105,21 @@ Clone the standalone AI repository into `/content/HyGrow_AI` or adjust the path 
 
 ```python
 %cd /content/HyGrow_AI/hydro-disease
-%pip install -r requirements-train.txt onnxscript
+%pip install -r requirements-train.txt
 !python prepare_data.py && python train.py --checkpoint data/retrained/mobilenetv3_best.pth && python evaluate.py --split test --checkpoint data/retrained/mobilenetv3_best.pth && python export.py --checkpoint data/retrained/mobilenetv3_best.pth --output data/retrained/disease_detector.onnx
 ```
 
 </details>
+
+### Confusion matrix
+
+After retraining, plot the held-out test predictions with the new checkpoint.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 confusion_matrix.py --checkpoint data/retrained/mobilenetv3_best.pth
+```
+
+The plot uses `data/plantvillage-hf/test` and saves to `data/reports/confusion_matrix.png` by default. Use `--data-dir` to select another prepared test folder and `--output` to choose where to save the figure. The tracked historical figure stays in `models/`.
 
 ## Dataset and model scope
 
@@ -123,6 +145,7 @@ The named Gradio API endpoint is `/predict`. It accepts one image in the `image`
 | [`prepare_data.py`](hydro-disease/prepare_data.py) and [`dataset.py`](hydro-disease/dataset.py) | Data preparation and image transforms |
 | [`train.py`](hydro-disease/train.py) and [`evaluate.py`](hydro-disease/evaluate.py) | Transfer learning and split metrics |
 | [`export.py`](hydro-disease/export.py) | Checkpoint export to ONNX |
-| [`confusion_matrix.py`](hydro-disease/confusion_matrix.py) | Optional PNG plot for the default test split and checkpoint |
-
-If HyGrow AI helps with your project, [star the AI repository](https://github.com/sam120904/HyGrow_AI).
+| [`confusion_matrix.py`](hydro-disease/confusion_matrix.py) | Optional figure from a selected checkpoint and test folder |
+| [`requirements.txt`](hydro-disease/requirements.txt) and [`requirements-train.txt`](hydro-disease/requirements-train.txt) | Serving and training dependencies |
+| [`disease_detector.onnx`](hydro-disease/disease_detector.onnx) and [external model data](hydro-disease/disease_detector.onnx.data) | Bundled model files used for inference |
+| [Bundled checkpoint](hydro-disease/models/checkpoints/mobilenetv3_best.pth) and [historical confusion matrix](hydro-disease/models/confusion_matrix.png) | Artifacts from before the leaf-grouped training pipeline |
