@@ -113,7 +113,7 @@ The bundled weights, ONNX model, and historical confusion matrix predate this le
 
 Create a Gradio Space with `sdk: gradio` and `app_file: app.py` in its README metadata. Copy `app.py`, `class_names.json`, `requirements.txt`, `disease_detector.onnx`, and its `.onnx.data` sidecar when present into the Space root. To serve a newly trained model, upload the new export and its matching sidecar. [Hugging Face Space configuration](https://huggingface.co/docs/hub/spaces-config-reference)
 
-The named Gradio API endpoint is `/predict`. It accepts one image in the `image` input. The HyGrow backend uses `HF_SPACE` in `owner/name` format to select the Space it calls.
+The named Gradio API endpoint is `/predict`. It accepts one image in the `image` input. Set `HYGROW_DISEASE_DETECTION_SPACE` in the HyGrow backend to select a Space in `owner/name` format.
 
 ## Repository map
 
