@@ -51,6 +51,8 @@ Open the URL printed in the terminal and upload one leaf photo. [macOS and Linux
 
 ## Documentation
 
+[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md) · [Reuse requires written permission](LICENSE)
+
 | Guide | Covers |
 | --- | --- |
 | [Inference and deployment](docs/INFERENCE.md) | Local setup, custom exports, the Gradio endpoint, and the HyGrow backend connection |
